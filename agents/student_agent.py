@@ -1,15 +1,11 @@
 """Student agent: edit ONLY this file."""
-import sys
 import math
-
-from matplotlib.pyplot import margins
 
 from agents.agent import Agent
 from store import register_agent
 from helpers import (Move, get_valid_moves, execute_move, check_winner,
                      check_endgame, random_move, copy_state, top_view, check_move_validity, LINES)
 from constants import *
-import numpy as np
 import time
 
 class SearchTimeout(Exception):
@@ -22,12 +18,6 @@ class StudentAgent(Agent):
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
         self.name = "StudentAgent"
-
-        weights = {
-            "w1": 1,
-            "w2:": 2,
-            "w3": 3
-        }
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
@@ -55,9 +45,6 @@ def iterative_deepening(board, reserves, player, opponent, start, margin):
     best = moves[0]
     depth = 1
     deadline = start + STEP_TIME_LIMIT - margin
-    # Debug
-    # print((time.perf_counter() - start) < STEP_TIME_LIMIT - margin)
-    # Debug
 
     while time.perf_counter() < deadline:
         moves.sort(key=lambda m: m != best)
@@ -105,7 +92,7 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
         return -WIN_SCORE + ply
 
     if depth == 0:
-        return evaluate_move(board, reserves, player, opponent)
+        return evaluate_move(board, player, opponent)
 
     current_player = player if player_turn else opponent
     moves = get_valid_moves(board, reserves, current_player)
@@ -147,7 +134,7 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
 
 LINE_WEIGHTS = [0, 1, 10, 100, 1000]
 
-def evaluate_move(board, reserves, player, opponent):
+def evaluate_move(board, player, opponent):
     owners, sizes = top_view(board)
     score = 0
 
