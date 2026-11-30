@@ -132,7 +132,7 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
 
     return score
 
-LINE_WEIGHTS = [0, 1, 10, 100, 1000]
+LINE_WEIGHTS = [0, 1, 15, 200, 10000]
 
 def evaluate_move(board, player, opponent):
     owners, sizes = top_view(board)
