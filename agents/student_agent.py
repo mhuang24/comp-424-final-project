@@ -2,8 +2,6 @@
 import sys
 import math
 
-from matplotlib.pyplot import margins
-
 from agents.agent import Agent
 from store import register_agent
 from helpers import (Move, get_valid_moves, execute_move, check_winner,
