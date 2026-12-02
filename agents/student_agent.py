@@ -144,29 +144,56 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
     return score
 
 LINE_WEIGHTS = [0, 1, 10, 100, 1000]
+DEFENSE_MULTIPLIER = 1.5 #place a higher priority on blocking opponent winning states
+SIZE_WEIGHTS = [0, 2, 5]
+RESERVE_WEIGHTS = [1, 3, 7]
 
 def evaluate_move(board, reserves, player, opponent):
     owners, sizes = top_view(board)
-    score = 0
+    score = 0.0
 
     for line in LINES[WIN_LENGTH]:
         cells = [owners[r, c] for r, c in line]
-
-        own = sum(cell == player for cell in cells)
-        enemy = sum(cell == opponent for cell in cells)
 
         #obstacle makes line unwinnable
         if OBSTACLE in cells:
             continue
 
-        #both players occupy line
-        if own > 0 and enemy > 0:
-            continue
+        own = sum(cell == player for cell in cells)
+        enemy = sum(cell == opponent for cell in cells)
 
-        if own > 0:
+        #unblocked friendly line
+        if own > 0 and enemy == 0:
             score += LINE_WEIGHTS[own]
 
-        elif enemy > 0:
-            score -= LINE_WEIGHTS[enemy]
+            for r, c in line:
+                if owners[r, c] == player:
+                    score += SIZE_WEIGHTS[sizes[r, c]]
+
+        #unblocked opponent line
+        elif enemy > 0 and own == 0:
+            score -= DEFENSE_MULTIPLIER * LINE_WEIGHTS[enemy]
+
+            for r, c in line:
+                if owners[r, c] == opponent:
+                    score -= SIZE_WEIGHTS[sizes[r, c]]
+
+        #mixed line with one potentially gobblable enemy
+        elif own > 0 and enemy == 1:
+            for r, c in line:
+                if owners[r, c] == opponent:
+                    if sizes[r, c] < LARGE and reserves[player, LARGE] > 0:
+                        score += 20
+
+        #mixed line with one potentially gobblable friendly piece
+        elif enemy > 0 and own == 1:
+            for r, c in line:
+                if owners[r, c] == player:
+                    if sizes[r, c] < LARGE and reserves[opponent, LARGE] > 0:
+                        score -= 20
+
+    #reserve advantage
+    for size in range(NUM_SIZES):
+        score += (reserves[player, size] - reserves[opponent, size]) * RESERVE_WEIGHTS[size]
 
     return score
