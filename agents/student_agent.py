@@ -20,12 +20,7 @@ class StudentAgent(Agent):
         within INIT_TIME_LIMIT seconds."""
         super().__init__()
         self.name = "StudentAgent"
-
-        weights = {
-            "w1": 1,
-            "w2:": 2,
-            "w3": 3
-        }
+        self.cache = {}
 
     def step(self, board, reserves, player, opponent):
         """Return the Move you want to play.
@@ -41,10 +36,15 @@ class StudentAgent(Agent):
         # move generator and evaluation function must too.
         # TODO: replace with your search. Keep (time.perf_counter() - start) < STEP_TIME_LIMIT - margin.
 
-        return iterative_deepening(board, reserves, player, opponent, start, margin)
+        return iterative_deepening(board, reserves, player, opponent, start, margin, self.cache)
 
 
-def iterative_deepening(board, reserves, player, opponent, start, margin):
+EXACT = 0
+LOWER = -1
+UPPER = 1
+MAX_CACHE_SIZE = 100000
+
+def iterative_deepening(board, reserves, player, opponent, start, margin, cache):
     moves = list(get_valid_moves(board, reserves, player))
 
     if not moves:
@@ -53,12 +53,19 @@ def iterative_deepening(board, reserves, player, opponent, start, margin):
     best = moves[0]
     depth = 1
     deadline = start + STEP_TIME_LIMIT - margin
-    # Debug
-    # print((time.perf_counter() - start) < STEP_TIME_LIMIT - margin)
-    # Debug
+
+    r_key = hash_state(board, reserves, player, player, 0)
+    r_entry = cache.get(r_key)
+
+    if r_entry is not None:
+        cached_move = r_entry[3]
+
+        if cached_move in moves:
+            best = cached_move
 
     while time.perf_counter() < deadline:
         moves.sort(key=lambda m: m != best)
+
         best_value = float(-math.inf)
         cur_best = best
 
@@ -73,32 +80,40 @@ def iterative_deepening(board, reserves, player, opponent, start, margin):
                 b, r = copy_state(board, reserves)
                 execute_move(b, r, player, m)
 
-                value = minimax(b, r, player, opponent, alpha, beta, False, depth - 1, deadline, 1)
+                value = minimax(b, r, player, opponent, alpha, beta, False, depth - 1, deadline, 1, cache)
 
                 if value > best_value:
                     best_value = value
                     cur_best = m
 
                 alpha = max(alpha, best_value)
+
         except SearchTimeout:
             break
 
         best = cur_best
+
+        cache[r_key] = (depth, best_value, EXACT, best)
+
+        if len(cache) > MAX_CACHE_SIZE:
+            cache.clear()
+
         depth += 1
 
     return best
 
 WIN_SCORE = 100000
 
-def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, deadline, ply):
+def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, deadline, ply, cache):
     if time.perf_counter() >= deadline:
         raise SearchTimeout()
 
     last_mover = opponent if player_turn else player
-    winner= check_winner(board, last_mover)
+    winner = check_winner(board, last_mover)
 
     if winner == player:
         return WIN_SCORE - ply
+
     elif winner == opponent:
         return -WIN_SCORE + ply
 
@@ -106,6 +121,30 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
         return evaluate_move(board, reserves, player, opponent)
 
     current_player = player if player_turn else opponent
+
+    key = hash_state(board, reserves, current_player, player, ply)
+    base_alpha = alpha
+    base_beta = beta
+    cached_move = None
+
+    entry = cache.get(key)
+
+    if entry is not None:
+        cached_depth, cached_score, bound, cached_move = entry
+
+        if cached_depth >= depth:
+            if bound == EXACT:
+                return cached_score
+
+            elif bound == LOWER:
+                alpha = max(alpha, cached_score)
+
+            elif bound == UPPER:
+                beta = min(beta, cached_score)
+
+            if alpha >= beta:
+                return cached_score
+
     moves = get_valid_moves(board, reserves, current_player)
 
     if not moves:
@@ -118,9 +157,14 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
         if not get_valid_moves(board, reserves, other_player):
             return 0
 
-        return minimax(board, reserves, player, opponent, alpha, beta, not player_turn, depth - 1, deadline, ply + 1)
+        return minimax(board, reserves, player, opponent, alpha, beta, not player_turn, depth - 1, deadline, ply + 1, cache)
+
+    if cached_move is not None and cached_move in moves:
+        moves.sort(key=lambda m: m != cached_move)
 
     score = -math.inf if player_turn else math.inf
+
+    best = None
     for m in moves:
         if time.perf_counter() >= deadline:
             raise SearchTimeout()
@@ -128,18 +172,35 @@ def minimax(board, reserves, player, opponent, alpha, beta, player_turn, depth, 
         b, r = copy_state(board, reserves)
         execute_move(b, r, current_player, m)
 
-        cur = minimax(b, r, player, opponent, alpha, beta, not player_turn, depth - 1, deadline, ply + 1)
+        cur = minimax(b, r, player, opponent, alpha, beta, not player_turn, depth - 1, deadline, ply + 1, cache)
 
         if player_turn:
-            score = max(score, cur)
+            if cur > score:
+                score = cur
+                best = m
+
             alpha = max(alpha, score)
 
         else:
-            score = min(score, cur)
+            if cur < score:
+                score = cur
+                best = m
+
             beta = min(beta, score)
 
         if beta <= alpha:
             break
+
+    if score <= base_alpha:
+        bound = UPPER
+
+    elif score >= base_beta:
+        bound = LOWER
+
+    else:
+        bound = EXACT
+
+    cache[key] = (depth, score, bound, best)
 
     return score
 
@@ -170,3 +231,7 @@ def evaluate_move(board, reserves, player, opponent):
             score -= LINE_WEIGHTS[enemy]
 
     return score
+
+
+def hash_state(board, reserves, cur_player, player, ply):
+    return board.tobytes(), reserves.tobytes(), cur_player, player, ply
